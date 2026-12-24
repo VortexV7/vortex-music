@@ -3,38 +3,42 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/* Vortex Music MSVC port: vasprintf/asprintf are GNU-only. Rewritten
+ * with vsnprintf (C99, works on MSVC/glibc/clang alike). */
+
 static stdOutHandler _printfStdOutHandlerPtr = 0;
 static void* _printfStdOutHandlerUserPtr = 0;
 
 int redirected_printf(const char * format, ...) {
-    // Make formatted string.
-    char* outstr = 0;
     va_list ap;
     va_start(ap, format);
-    int result = vasprintf(&outstr, format, ap);
+    va_list ap2;
+    va_copy(ap2, ap);
+    int needed = vsnprintf(0, 0, format, ap);
     va_end(ap);
-    if(result < 0) // Error occurred and `outstr` undefined if result < 0.
-        return result;
-
-    if(_printfStdOutHandlerPtr != 0)
-    {
-        _printfStdOutHandlerPtr(outstr, _printfStdOutHandlerUserPtr);
+    if (needed < 0) {
+        va_end(ap2);
+        return needed;
     }
-
+    char* outstr = (char*)malloc((size_t)needed + 1);
+    if (!outstr) {
+        va_end(ap2);
+        return -1;
+    }
+    int result = vsnprintf(outstr, (size_t)needed + 1, format, ap2);
+    va_end(ap2);
+    if (_printfStdOutHandlerPtr != 0)
+        _printfStdOutHandlerPtr(outstr, _printfStdOutHandlerUserPtr);
     free(outstr);
     return result;
 }
 
 void __android_log_print(int severity, const char* tag, const char* msg, ...) {
-    char *s;
-    if (asprintf(&s, "%s: %s", tag, msg) > 0 && s != 0)
-    {
-        if(_printfStdOutHandlerPtr != 0)
-        {
-            _printfStdOutHandlerPtr(s, _printfStdOutHandlerUserPtr);
-        }
-        free(s);
-    }
+    (void)severity;
+    char buf[1024];
+    int result = snprintf(buf, sizeof(buf), "%s: %s", tag, msg);
+    if (result > 0 && _printfStdOutHandlerPtr != 0)
+        _printfStdOutHandlerPtr(buf, _printfStdOutHandlerUserPtr);
 }
 
 void setPrintfStdOutHandler(stdOutHandler funcPtr, void* userData)

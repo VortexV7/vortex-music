@@ -124,7 +124,7 @@ fn jdsp_build() {
     // PrintfStdOutExtension.c defines redirected_printf itself, so it
     // must be compiled WITHOUT -Dprintf=redirected_printf.
     let printf_src = root.join("PrintfStdOutExtension.c");
-    sources.retain(|p| p != &printf_src);
+    sources.retain(|p| p.file_name().map(|n| n != "PrintfStdOutExtension.c").unwrap_or(true));
 
     let mut build = cc::Build::new();
     build
