@@ -6,6 +6,10 @@ license = "GPL-3.0-only"
 repository = "https://github.com/VortexV7/vortex-music"
 description = "Native YouTube Music client but Better"
 
+[[bin]]
+name = "ytm-rs"
+path = "src/main.rs"
+
 [dependencies]
 anyhow = "1.0.104"
 base64 = "0.22.1"
