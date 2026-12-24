@@ -277,8 +277,14 @@ void circshift(float *x, int n, int k)
 #define NUMPTS 15
 #define NUMPTS_DRS (7)
 ierper pch1, pch2, pch3;
-__attribute__((constructor)) static void initialize(void)
+/* Vortex Music MSVC port: GCC constructor attribute -> lazy init on
+ * first use (called at the top of JamesDSPOfflineResampling). */
+static int jdsp_toolbox_initialized = 0;
+static void initialize(void)
 {
+    if (jdsp_toolbox_initialized)
+        return;
+    jdsp_toolbox_initialized = 1;
     if (decompressedCoefficients)
         free(decompressedCoefficients);
     decompressedCoefficients = (float*)malloc(22438 * sizeof(float));
@@ -287,7 +293,7 @@ __attribute__((constructor)) static void initialize(void)
     initIerper(&pch2, NUMPTS + 2);
     initIerper(&pch3, NUMPTS_DRS + 2);
 }
-__attribute__((destructor)) static void destruction(void)
+static void destruction(void)
 {
     free(decompressedCoefficients);
     decompressedCoefficients = 0;
@@ -297,6 +303,7 @@ __attribute__((destructor)) static void destruction(void)
  }
 static void JamesDSPOfflineResampling(float const *in, float *out, size_t lenIn, size_t lenOut, int channels, double src_ratio, int resampleQuality)
 {
+    initialize();
     if (lenOut == lenIn && lenIn == 1)
     {
         memcpy(out, in, channels * sizeof(float));

@@ -16,9 +16,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 mod ffi {
     use std::ffi::c_void;
-    extern "C" {
+    unsafe extern "C" {
         pub fn jdsp_create(block_size_max: i32, sample_rate: f32) -> *mut c_void;
         pub fn jdsp_process(handle: *mut c_void, input: *const f32, out: *mut f32, n: u32);
+        #[allow(dead_code)]
         pub fn jdsp_set_post_gain_db(handle: *mut c_void, gain_db: f64);
         pub fn jdsp_destroy(handle: *mut c_void);
     }

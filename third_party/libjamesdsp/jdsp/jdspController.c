@@ -3,9 +3,18 @@
 #include <string.h>
 #include <math.h>
 #include <time.h>
-#include <sys/time.h>
 #include <float.h>
+/* Vortex Music MSVC port: sys/time.h and unistd.h do not exist on
+ * Windows; crossPlatformCurTime already has a WIN32 branch. */
+#ifdef _WIN32
+#include <windows.h>
+#ifndef WIN32
+#define WIN32
+#endif
+#else
+#include <sys/time.h>
 #include <unistd.h>
+#endif
 #include "Effects/eel2/dr_flac.h"
 #include "Effects/eel2/ns-eel.h"
 #include "jdsp_header.h"
