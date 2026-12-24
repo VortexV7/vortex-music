@@ -1,5 +1,6 @@
 // Embed the app icon into the Windows executable (Explorer, taskbar, shortcuts).
 fn main() {
+    jdsp_build();
     println!("cargo:rerun-if-changed=assets/icon/icon.ico");
     theme_presets();
     locales();
@@ -100,3 +101,64 @@ fn locales() {
     out += "]\n";
     std::fs::write(std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("locales.rs"), out).unwrap();
 }
+
+// libjamesdsp core (GPL-3.0, vendored in third_party/libjamesdsp).
+fn jdsp_build() {
+    use std::path::{Path, PathBuf};
+    fn collect_c(dir: &Path, out: &mut Vec<PathBuf>) {
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for e in entries.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    collect_c(&p, out);
+                } else if p.extension().map(|x| x == "c").unwrap_or(false) {
+                    out.push(p);
+                }
+            }
+        }
+    }
+    let root = Path::new("third_party/libjamesdsp");
+    let mut sources = Vec::new();
+    collect_c(root, &mut sources);
+    sources.sort();
+    // PrintfStdOutExtension.c defines redirected_printf itself, so it
+    // must be compiled WITHOUT -Dprintf=redirected_printf.
+    let printf_src = root.join("PrintfStdOutExtension.c");
+    sources.retain(|p| p != &printf_src);
+
+    let mut build = cc::Build::new();
+    build
+        .files(&sources)
+        .file("third_party/jdsp_shim.c")
+        .include(root)
+        .include(root.join("jdsp"))
+        .define("LIBJAMESDSP_PLUGIN", None)
+        .define("CUSTOM_CMD", None)
+        .define("ANDROID_LOG_INFO", "0")
+        .define("DEBUG", None)
+        .define("printf", "redirected_printf")
+        .opt_level(2)
+        .warnings(false);
+    if build.get_compiler().is_like_gnu() || build.get_compiler().is_like_clang() {
+        build.flag("-std=gnu11");
+    }
+    build.compile("jamesdsp");
+
+    let mut printf_build = cc::Build::new();
+    printf_build
+        .file(&printf_src)
+        .include(root)
+        .include(root.join("jdsp"))
+        .define("LIBJAMESDSP_PLUGIN", None)
+        .define("CUSTOM_CMD", None)
+        .define("ANDROID_LOG_INFO", "0")
+        .opt_level(2)
+        .warnings(false);
+    if printf_build.get_compiler().is_like_gnu() || printf_build.get_compiler().is_like_clang() {
+        printf_build.flag("-std=gnu11");
+    }
+    printf_build.compile("jamesdsp_printf");
+    println!("cargo:rerun-if-changed=third_party/libjamesdsp");
+    println!("cargo:rerun-if-changed=third_party/jdsp_shim.c");
+}
+

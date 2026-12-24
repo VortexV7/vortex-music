@@ -18,6 +18,7 @@ use crate::stream::{self, Shared};
 pub use crate::stream::TrackDecoder;
 
 pub mod eq;
+pub mod jdsp;
 mod improve;
 pub mod limiter;
 pub mod reverb;
@@ -200,6 +201,8 @@ pub struct AudioStatus {
     /// The equalizer's settings, applied to everything on its way to the device.
     eq: Arc<eq::EqParams>,
     /// Crossfeed, mono and balance, after the equalizer.
+    /// JamesDSP backend, after the equalizer.
+    jdsp: Arc<jdsp::JdspParams>,
     stereo: Arc<stereo::StereoParams>,
     /// The reverb, between the equalizer and those.
     reverb: Arc<reverb::ReverbParams>,
@@ -1994,6 +1997,7 @@ struct Bridge {
     /// Here, after the mixer, so one equalizer covers both songs in a crossfade and a
     /// new song or a seek doesn't restart it.
     eq: eq::Eq,
+    jdsp: jdsp::Jdsp,
     /// Likewise: the last song's tail rings on into the next, or past a seek.
     reverb: reverb::Reverb,
     /// None on a mono device.
@@ -2007,10 +2011,11 @@ impl Bridge {
         let channels = rodio::Source::channels(&source).get();
         let rate = rodio::Source::sample_rate(&source).get();
         let eq = eq::Eq::new(status.eq.clone(), rate, channels);
+        let jdsp = jdsp::Jdsp::new(status.jdsp.clone(), rate, channels);
         let reverb = reverb::Reverb::new(status.reverb.clone(), rate);
         let stereo = stereo.then(|| stereo::Stereo::new(status.stereo.clone(), rate));
         let limiter = limiter::Limiter::new(status.limit.clone(), rate, channels);
-        Self { inner: Some(source), slot, frame: vec![0.0; channels.max(1) as usize], at: 0, eq, reverb, stereo, limiter }
+        Self { inner: Some(source), slot, frame: vec![0.0; channels.max(1) as usize], at: 0, eq, jdsp, reverb, stereo, limiter }
     }
 }
 
@@ -2023,6 +2028,7 @@ impl Iterator for Bridge {
             for (c, s) in self.frame.iter_mut().enumerate() {
                 *s = self.eq.process(self.inner.as_mut().and_then(Iterator::next).unwrap_or(0.0), c);
             }
+            self.jdsp.process(&mut self.frame);
             // The room adds to the music's peaks.
             if self.reverb.process(&mut self.frame) {
                 self.limiter.boost();
